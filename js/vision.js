@@ -46,51 +46,82 @@ class GolfVision {
 
     async start() {
         try {
-            // Request the rear camera (environment) explicitly
-            const stream = await navigator.mediaDevices.getUserMedia({
+            this.updateStatus('Requesting Camera...');
+            
+            // Stop any existing tracks first to prevent NotReadableError
+            if (this.video.srcObject) {
+                this.video.srcObject.getTracks().forEach(track => track.stop());
+            }
+
+            // Define constraints - start with flexible ones
+            const constraints = {
                 video: {
-                    facingMode: 'environment',
+                    facingMode: { ideal: 'environment' },
                     width: { ideal: 1280 },
                     height: { ideal: 720 }
                 }
-            });
-            this.video.srcObject = stream;
-            this.video.play();
+            };
 
-            this.camera = new Camera(this.video, {
-                onFrame: async () => {
-                    await this.pose.send({ image: this.video });
-                },
-                width: 1280,
-                height: 720
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            this.video.srcObject = stream;
+            
+            // Wait for video to be ready
+            await new Promise((resolve) => {
+                this.video.onloadedmetadata = () => {
+                    this.video.play();
+                    resolve();
+                };
             });
-            this.camera.start();
+
+            // Use MediaPipe's Camera utility but with our existing stream
+            // We'll manually handle the frame loop to be more robust
             this.isTracking = true;
+            this.updateStatus('Ready');
+            this.requestFrame();
+
         } catch (err) {
-            console.error("Error accessing rear camera: ", err);
-            // Fallback to default camera if environment fails
-            this.camera = new Camera(this.video, {
-                onFrame: async () => {
-                    await this.pose.send({ image: this.video });
-                },
-                width: 1280,
-                height: 720
-            });
-            this.camera.start();
-            this.isTracking = true;
+            console.error("Camera Error: ", err);
+            let msg = "Camera Error";
+            if (err.name === 'NotReadableError') msg = "Camera busy/locked";
+            else if (err.name === 'NotAllowedError') msg = "Camera permission denied";
+            
+            this.updateStatus(msg);
+            alert(`${msg}: Please ensure no other app is using the camera and you have granted permissions.`);
         }
     }
 
-    stop() {
-        if (this.camera) this.camera.stop();
+    requestFrame() {
+        if (!this.isTracking || this.video.paused || this.video.ended) return;
         
-        // Properly stop all tracks in the stream
+        // Ensure video has valid data before processing
+        if (this.video.readyState < 2) {
+            requestAnimationFrame(() => this.requestFrame());
+            return;
+        }
+
+        this.pose.send({ image: this.video })
+            .then(() => {
+                if (this.isTracking) {
+                    requestAnimationFrame(() => this.requestFrame());
+                }
+            })
+            .catch(err => {
+                console.error("Frame processing error:", err);
+                if (this.isTracking) {
+                    setTimeout(() => this.requestFrame(), 500); // Wait longer on error
+                }
+            });
+    }
+
+    stop() {
+        this.isTracking = false;
+        
         if (this.video.srcObject) {
             this.video.srcObject.getTracks().forEach(track => track.stop());
             this.video.srcObject = null;
         }
         
-        this.isTracking = false;
+        this.updateStatus('Camera Offline');
     }
 
     onResults(results) {
