@@ -21,6 +21,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentMode = 'full-swing';
     let holeDistance = 350;
     let courseName = '';
+    let windSpeed = 0;
+    let windDir = 0;
     let shotHistory = [];
 
     // Load saved data on startup
@@ -30,12 +32,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = JSON.parse(saved);
             holeDistance = data.holeDistance || 350;
             courseName = data.courseName || '';
+            windSpeed = data.windSpeed || 0;
+            windDir = data.windDir || 0;
             shotHistory = data.shotHistory || [];
             currentMode = data.currentMode || 'full-swing';
             
             // Update UI with loaded data
             updateHoleUI();
+            updateWindUI();
             courseNameEl.value = courseName;
+            windDirEl.value = windDir;
             renderShotHistory();
             modeSelect.value = currentMode;
             vision.setMode(currentMode);
@@ -48,6 +54,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = {
             courseName,
             holeDistance,
+            windSpeed,
+            windDir,
             shotHistory,
             currentMode,
             lastSaved: new Date().toISOString()
@@ -74,10 +82,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const carryDistEl = document.getElementById('carry-dist');
     const holeDistEl = document.getElementById('hole-dist');
     const courseNameEl = document.getElementById('course-name');
+    const windSpeedEl = document.getElementById('wind-speed');
+    const windDirEl = document.getElementById('wind-dir');
+    const decWindBtn = document.getElementById('dec-wind');
+    const incWindBtn = document.getElementById('inc-wind');
     const decHoleBtn = document.getElementById('dec-hole-dist');
     const incHoleBtn = document.getElementById('inc-hole-dist');
     const shotsListEl = document.getElementById('shots-list');
     const swingProgressEl = document.getElementById('swing-progress');
+
+    // Wind Controls
+    decWindBtn.addEventListener('click', () => {
+        windSpeed = Math.max(0, windSpeed - 1);
+        updateWindUI();
+    });
+
+    incWindBtn.addEventListener('click', () => {
+        windSpeed += 1;
+        updateWindUI();
+    });
+
+    windDirEl.addEventListener('change', (e) => {
+        windDir = parseInt(e.target.value);
+        saveSession();
+    });
+
+    function updateWindUI() {
+        windSpeedEl.innerHTML = `${windSpeed} <span class="text-[10px] text-slate-500">mph</span>`;
+        saveSession();
+    }
 
     // Course Name Controls
     courseNameEl.addEventListener('input', (e) => {
@@ -124,8 +157,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Handle detected shots
     vision.onSwingDetected = (data) => {
-        // Calculate physics
-        const trajectory = physics.calculateTrajectory(data.ballSpeed, data.launchAngle, data.launchDir);
+        // Calculate physics with wind
+        const trajectory = physics.calculateTrajectory(data.ballSpeed, data.launchAngle, data.launchDir, windSpeed, windDir);
         const carry = physics.getCarryDistance(trajectory);
         const total = physics.getTotalDistance(carry);
 

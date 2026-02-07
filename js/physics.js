@@ -14,16 +14,24 @@ class GolfPhysics {
 
     /**
      * Calculate ball trajectory
-     * @param {number} v0 - Initial velocity (mph)
-     * @param {number} theta - Launch angle (degrees)
-     * @param {number} phi - Launch direction (degrees)
+     * @param {number} v0_mph - Initial velocity (mph)
+     * @param {number} theta_deg - Launch angle (degrees)
+     * @param {number} phi_deg - Launch direction (degrees)
+     * @param {number} wind_mph - Wind speed (mph)
+     * @param {number} wind_dir_deg - Wind direction (degrees relative to target)
      * @returns {Array} Array of {x, y, z} points
      */
-    calculateTrajectory(v0_mph, theta_deg, phi_deg) {
+    calculateTrajectory(v0_mph, theta_deg, phi_deg, wind_mph = 0, wind_dir_deg = 0) {
         // Convert to metric
         let v0 = v0_mph * 0.44704; // mph to m/s
         let theta = (theta_deg * Math.PI) / 180;
         let phi = (phi_deg * Math.PI) / 180;
+        
+        // Wind vectors (m/s)
+        let wind_v = wind_mph * 0.44704;
+        let wind_dir = (wind_dir_deg * Math.PI) / 180;
+        let wind_vx = wind_v * Math.cos(wind_dir);
+        let wind_vz = wind_v * Math.sin(wind_dir);
 
         let vx = v0 * Math.cos(theta) * Math.cos(phi);
         let vy = v0 * Math.sin(theta);
@@ -34,18 +42,24 @@ class GolfPhysics {
         let trajectory = [{ x, y, z, t: 0 }];
 
         while (y >= 0 && trajectory.length < 1000) {
-            // Drag force: Fd = 1/2 * rho * v^2 * Cd * A
-            let v = Math.sqrt(vx * vx + vy * vy + vz * vz);
+            // Relative velocity to air
+            let v_rel_x = vx - wind_vx;
+            let v_rel_y = vy;
+            let v_rel_z = vz - wind_vz;
+            let v_rel = Math.sqrt(v_rel_x * v_rel_x + v_rel_y * v_rel_y + v_rel_z * v_rel_z);
+
             let area = Math.PI * this.BALL_RADIUS * this.BALL_RADIUS;
-            let drag = 0.5 * this.AIR_DENSITY * v * v * this.DRAG_COEFF * area;
+            
+            // Drag force based on relative velocity
+            let drag = 0.5 * this.AIR_DENSITY * v_rel * v_rel * this.DRAG_COEFF * area;
 
             // Lift force (simplified Magnus effect)
-            let lift = 0.5 * this.AIR_DENSITY * v * v * this.LIFT_COEFF * area;
+            let lift = 0.5 * this.AIR_DENSITY * v_rel * v_rel * this.LIFT_COEFF * area;
 
             // Acceleration
-            let ax = -(drag * (vx / v)) / this.BALL_MASS;
-            let ay = (-this.GRAVITY * this.BALL_MASS - drag * (vy / v) + lift) / this.BALL_MASS;
-            let az = -(drag * (vz / v)) / this.BALL_MASS;
+            let ax = -(drag * (v_rel_x / v_rel)) / this.BALL_MASS;
+            let ay = (-this.GRAVITY * this.BALL_MASS - drag * (v_rel_y / v_rel) + lift) / this.BALL_MASS;
+            let az = -(drag * (v_rel_z / v_rel)) / this.BALL_MASS;
 
             // Update velocity
             vx += ax * dt;
