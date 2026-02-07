@@ -44,20 +44,52 @@ class GolfVision {
         this.pose.onResults(this.onResults.bind(this));
     }
 
-    start() {
-        this.camera = new Camera(this.video, {
-            onFrame: async () => {
-                await this.pose.send({ image: this.video });
-            },
-            width: 1280,
-            height: 720
-        });
-        this.camera.start();
-        this.isTracking = true;
+    async start() {
+        try {
+            // Request the rear camera (environment) explicitly
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: 'environment',
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                }
+            });
+            this.video.srcObject = stream;
+            this.video.play();
+
+            this.camera = new Camera(this.video, {
+                onFrame: async () => {
+                    await this.pose.send({ image: this.video });
+                },
+                width: 1280,
+                height: 720
+            });
+            this.camera.start();
+            this.isTracking = true;
+        } catch (err) {
+            console.error("Error accessing rear camera: ", err);
+            // Fallback to default camera if environment fails
+            this.camera = new Camera(this.video, {
+                onFrame: async () => {
+                    await this.pose.send({ image: this.video });
+                },
+                width: 1280,
+                height: 720
+            });
+            this.camera.start();
+            this.isTracking = true;
+        }
     }
 
     stop() {
         if (this.camera) this.camera.stop();
+        
+        // Properly stop all tracks in the stream
+        if (this.video.srcObject) {
+            this.video.srcObject.getTracks().forEach(track => track.stop());
+            this.video.srcObject = null;
+        }
+        
         this.isTracking = false;
     }
 

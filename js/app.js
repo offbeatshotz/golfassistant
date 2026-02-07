@@ -108,9 +108,9 @@ document.addEventListener('DOMContentLoaded', () => {
         saveSession(); // Auto-save on mode change
     });
 
-    startBtn.addEventListener('click', () => {
+    startBtn.addEventListener('click', async () => {
         if (!isStarted) {
-            vision.start();
+            await vision.start();
             startBtn.innerHTML = '<i class="fas fa-stop mr-2"></i> Stop Session';
             startBtn.classList.replace('bg-green-600', 'bg-red-600');
             isStarted = true;
